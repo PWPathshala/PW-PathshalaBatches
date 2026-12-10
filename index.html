@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { background: #f8fafc; color: #0f172a; min-height: 100vh; padding: 24px 16px; display: flex; justify-content: center; }
+    .container { width: 100%; max-width: 520px; }
+    .header { text-align: center; margin-bottom: 22px; }
+
+    .logo-wrap { width: 84px; height: 84px; margin: 0 auto 14px; border-radius: 50%; overflow: hidden; background: #ffffff; border: 2px solid #e2e8f0; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06); display: flex; align-items: center; justify-content: center; }
+    .logo-wrap img { width: 100%; height: 100%; object-fit: cover; }
+
+    .header h1 { font-size: 1.5rem; font-weight: 700; color: #0f172a; margin-bottom: 6px; }
+    .header p { font-size: 0.92rem; color: #64748b; }
+
+    .search-box { width: 100%; padding: 12px 16px; border-radius: 12px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-size: 0.95rem; margin-bottom: 14px; outline: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+    .search-box:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 20px; }
+    .pill { padding: 7px 15px; border-radius: 999px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: all 0.15s; }
+    .pill:hover { border-color: #4f46e5; color: #4f46e5; }
+    .pill.active { background: #4f46e5; border-color: #4f46e5; color: #ffffff; font-weight: 600; }
+
+    .list { display: flex; flex-direction: column; gap: 10px; }
+    .card { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04); transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; }
+    .card:hover { transform: translateY(-2px); border-color: #4f46e5; box-shadow: 0 6px 14px rgba(79, 70, 229, 0.08); }
+    .card a { color: #1e293b; text-decoration: none; font-weight: 600; font-size: 0.95rem; flex: 1; line-height: 1.4; }
+    .card a:hover { color: #4f46e5; }
+
+    .copy-btn { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 0.15s; }
+    .copy-btn:hover { background: #e2e8f0; }
+
+    .status { text-align: center; color: #64748b; padding: 32px 0; font-size: 0.95rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="logo-wrap">
+        <img src="https://i.ibb.co/fPhwXft/Gemini-Generated-Image-kbcjmekbcjmekbcj-1.png" alt="Logo" />
+      </div>
+      <h1>PW Pathshala Batches</h1>
+      <p>Select your batch or search below</p>
+    </div>
+
+    <input type="text" id="search" class="search-box" placeholder="Search batch (e.g. NEET, JEE, 11th)..." />
+
+    <div class="filters">
+      <button class="pill active" onclick="setFilter('ALL', this)">All</button>
+      <button class="pill" onclick="setFilter('NEET', this)">NEET</button>
+      <button class="pill" onclick="setFilter('JEE', this)">JEE</button>
+      <button class="pill" onclick="setFilter('FOUNDATION', this)">Foundation</button>
+    </div>
+
+    <div id="list" class="list">
+      <div class="status">Loading batches...</div>
+    </div>
+  </div>
+
+  <script>
+    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/16IfHaPgRthqaUUiZLdoqzpGkN6s9w7qOhtoKqhxjYX0/gviz/tq?tqx=out:csv";
+    let batches = [];
+    let currentFilter = 'ALL';
+
+    function parseCSVLine(line) {
+      const result = [];
+      let current = '', inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { current += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          result.push(current.trim());
+          current = '';
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    }
+
+    async function loadBatches() {
+      try {
+        const res = await fetch(SHEET_CSV_URL);
+        if (!res.ok) throw new Error('Network error');
+        const text = await res.text();
+        const rows = text.split(/\r?\n/).slice(1);
+        batches = rows.map(row => {
+          const cols = parseCSVLine(row);
+          return { name: cols[0] || '', url: cols[1] || '' };
+        }).filter(b => b.name && b.url);
+        render();
+      } catch (err) {
+        document.getElementById('list').innerHTML = '<div class="status">Unable to load batches. Please refresh.</div>';
+      }
+    }
+
+    function render() {
+      const q = document.getElementById('search').value.toLowerCase();
+      const list = document.getElementById('list');
+      const filtered = batches.filter(b => {
+        const nameUpper = b.name.toUpperCase();
+        const matchCat = currentFilter === 'ALL' || nameUpper.includes(currentFilter);
+        const matchSearch = b.name.toLowerCase().includes(q);
+        return matchCat && matchSearch;
+      });
+
+      if (!filtered.length) {
+        list.innerHTML = '<div class="status">No batches found</div>';
+        return;
+      }
+
+      list.innerHTML = filtered.map(b => `
+        <div class="card">
+          <a href="${b.url}" target="_blank" rel="noopener noreferrer">${b.name}</a>
+          <button class="copy-btn" onclick="copyLink('${b.url}', this)">Copy</button>
+        </div>
+      `).join('');
+    }
+
+    function setFilter(cat, btn) {
+      currentFilter = cat;
+      document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      render();
+    }
+
+    function copyLink(url, btn) {
+      navigator.clipboard.writeText(url);
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = 'Copy', 1500);
+    }
+
+    document.getElementById('search').addEventListener('input', render);
+    loadBatches();
+  </script>
+</body>
+</html>
